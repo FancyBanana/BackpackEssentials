@@ -255,7 +255,10 @@ assert(hooks.StaticPopup_Show and hooks.MerchantFrame_Update and onJunkConfirmed
 local shield = assert(backpack.slot.guard); assert(shield:IsShown())
 MerchantFrame.selectedTab = 2; hooks.MerchantFrame_Update(); assert(not shield:IsShown())
 MerchantFrame.selectedTab = 1; hooks.MerchantFrame_Update(); assert(shield:IsShown())
-slash("messages off"); local lines = #output; mouse = shield
+local chatSetting = options[1]
+chatSetting:SetValue(false)
+assert(ns.db.actionMessages == false)
+local lines = #output; mouse = shield
 BackpackEssentials_MarkSafe(); assert(not ns.db.marks[123] and not shield:IsShown() and #output == lines)
 local bulk = { callback = MerchantFrame_OnSellAllJunkButtonConfirmed }
 showPopup("GENERIC_CONFIRMATION", bulk); assert(popup)
@@ -285,8 +288,15 @@ slash("vendor confirm"); assert(#uses == 0)
 purchase = { refundSeconds = 0, itemCount = 0, money = 0, currencyCount = 0 }
 mouse = reagent.slot
 slash("vendor"); assert(output[#output]:find("vendor confirm", 1, true))
-slash("vendor confirm"); assert(#uses == 1 and uses[1] == "replacement")
-slash("vendor confirm"); assert(#uses == 1)
+lines = #output
+slash("vendor confirm"); assert(#uses == 1 and uses[1] == "replacement" and #output == lines)
+slash("vendor confirm"); assert(#uses == 1 and output[#output]:find("No active preview", 1, true))
+chatSetting:SetValue(true)
+assert(ns.db.actionMessages == true)
+lines = #output
+ns.SayAction("Action feedback test")
+assert(#output == lines + 1 and output[#output]:find("Action feedback test", 1, true))
+slash("messages off"); assert(ns.db.actionMessages == false)
 
 -- Native bulk confirmation stays visible while Blizzard requests gray sales and emits its event.
 purchase = nil

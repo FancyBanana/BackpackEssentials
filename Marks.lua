@@ -327,7 +327,7 @@ function ns.ConfirmSale()
     end
 
     if pcall(useItem, current.bag, current.slot) then
-        ns.Say("Vendor sale requested. Check that the stack left your bags or appeared in Buyback.")
+        ns.SayAction("Vendor sale requested. Check that the stack left your bags or appeared in Buyback.")
     else
         ns.Say("Vendor sale raised a Lua error. Use Blizzard's merchant controls.")
     end
