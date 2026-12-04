@@ -49,3 +49,7 @@ To sell just one Trash stack, hover it and run `/be vendor` to preview. Run `/be
 ## Development and testing
 
 From the addon directory, run `lua5.1 tests/regression.lua`. These tests mock Blizzard’s UI and APIs; they do not prove live item movement or sales. Follow the [in-game smoke test](tests/README.md) for live checks.
+
+## License
+
+Licensed under the [MIT License](LICENSE).
