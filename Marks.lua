@@ -165,9 +165,13 @@ local function MerchantReady()
     return true
 end
 
-local function IsRegularBag(bag)
+local function EquippedBagLimit()
     local limit = Constants and Constants.InventoryConstants and Constants.InventoryConstants.NumBagSlots
-    return type(limit) == "number" and bag >= 0 and bag <= limit
+    if type(limit) ~= "number" then
+        return
+    end
+    local reagent = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
+    return reagent == limit + 1 and reagent or limit
 end
 
 local function HasRefund(getPurchase, bag, slot)
@@ -194,8 +198,9 @@ local function ReadSaleItem(bag, slot)
     if not (getInfo and getQuest and getPurchase) then
         return nil, "Missing item eligibility APIs."
     end
-    if not IsRegularBag(bag) then
-        return nil, "Move the stack to the backpack or a regular equipped bag."
+    local limit = EquippedBagLimit()
+    if not limit or bag < 0 or bag > limit then
+        return nil, "Move the stack to an equipped bag."
     end
 
     local info = getInfo(bag, slot)
@@ -329,6 +334,8 @@ function ns.ConfirmSale()
 end
 
 local junkIntegration, extendedButton
+local junkUnavailable = "Native confirmation hook unavailable."
+local requestedQuality = {}
 
 local function BetterBackpackLoaded()
     return C_AddOns and type(C_AddOns.IsAddOnLoaded) == "function" and C_AddOns.IsAddOnLoaded("BetterBackpack")
@@ -347,35 +354,63 @@ local function AllowsBulkSale(bag)
 end
 
 local function SnapshotExtraJunk(bag, slot, getInfo)
-    local poor = Enum and Enum.ItemQuality and Enum.ItemQuality.Poor
-    if not (poor and AllowsBulkSale(bag)) then
+    local info = getInfo(bag, slot)
+    if not (ns.Readable(info) and info) then
         return
     end
-    local info = getInfo(bag, slot)
-    if not (ns.Readable(info) and info and ns.Readable(info.quality)
-        and type(info.quality) == "number" and info.quality > poor) then
-        -- Blizzard handles gray vendor junk; never request it twice.
+    local id = info.itemID
+    if not (ns.Readable(id) and type(id) == "number" and ns.db.marks[id] == "sell") then
         return
+    end
+    if not AllowsBulkSale(bag) then
+        return nil, "An equipped bag is excluded from junk sales or its flag is unavailable."
+    end
+    local poor = Enum and Enum.ItemQuality and Enum.ItemQuality.Poor
+    if poor == nil then
+        return nil, "Item-quality constants unavailable."
+    end
+    local quality = info.quality
+    if ns.Readable(quality) and quality == nil and C_Item and type(C_Item.GetItemQualityByID) == "function" then
+        quality = C_Item.GetItemQualityByID(id)
+    end
+    if not (ns.Readable(quality) and type(quality) == "number") then
+        if not requestedQuality[id] and C_Item and type(C_Item.RequestLoadItemDataByID) == "function" then
+            requestedQuality[id] = true
+            C_Item.RequestLoadItemDataByID(id)
+        end
+        return nil, "A Trash stack's quality is unavailable."
+    end
+    if quality <= poor then
+        return nil, "Gray Trash is handled by Blizzard, not the addon."
     end
     return SnapshotSale(bag, slot)
 end
 
 function ns.CollectExtraJunk(firstOnly)
     local items = {}
-    if not (junkIntegration and not BetterBackpackLoaded() and MerchantReady()) then
-        return items
+    if BetterBackpackLoaded() then
+        return items, "BetterBackpack is loaded; disable it, then reload to use this integration."
     end
-    local limit = Constants and Constants.InventoryConstants and Constants.InventoryConstants.NumBagSlots
+    if not junkIntegration then
+        return items, junkUnavailable
+    end
+    local ready, reason = MerchantReady()
+    if not ready then
+        return items, reason
+    end
+    local blockedReason
+    local limit = EquippedBagLimit()
     local getSlots = ns.GetContainerFunction("GetContainerNumSlots")
     local getInfo = ns.GetContainerFunction("GetContainerItemInfo")
     if not (type(limit) == "number" and getSlots and getInfo and ns.GetContainerFunction("UseContainerItem")) then
-        return items
+        return items, "Bag or item-sale API unavailable."
     end
     for bag = 0, limit do
         local slots = getSlots(bag)
         if ns.Readable(slots) and type(slots) == "number" then
             for slot = 1, slots do
-                local item = SnapshotExtraJunk(bag, slot, getInfo)
+                local item, why = SnapshotExtraJunk(bag, slot, getInfo)
+                blockedReason = blockedReason or why
                 if item then
                     items[#items + 1] = item
                     if firstOnly then
@@ -385,7 +420,19 @@ function ns.CollectExtraJunk(firstOnly)
             end
         end
     end
-    return items
+    return items, blockedReason or "No Trash-marked stacks found in equipped bags."
+end
+
+function ns.JunkStatus()
+    local items, reason = ns.CollectExtraJunk()
+    local button = MerchantSellAllJunkButton
+    local count = C_MerchantFrame and type(C_MerchantFrame.GetNumJunkItems) == "function"
+        and C_MerchantFrame.GetNumJunkItems()
+    local enabled = button and type(button.IsEnabled) == "function" and button:IsEnabled()
+    local native = ns.Readable(count) and type(count) == "number" and tostring(count) or "unknown"
+    local state = ns.Readable(enabled) and type(enabled) == "boolean" and (enabled and "enabled" or "disabled") or "unknown"
+    local detail = #items == 0 and (" " .. reason) or ""
+    return ("Sell All Junk: %s; %s native junk, %d extra eligible stacks.%s"):format(state, native, #items, detail)
 end
 
 function ns.SellConfirmedExtraJunk(items)
@@ -396,7 +443,7 @@ function ns.SellConfirmedExtraJunk(items)
     end
     local requested = 0
     for _, item in ipairs(items) do
-        if not MerchantReady() or StaticPopup_FindVisible("MERCHANT_CONFIRM_TRADE_TIMER_REMOVAL") then
+        if not MerchantReady() or StaticPopup_FindVisible("CONFIRM_MERCHANT_TRADE_TIMER_REMOVAL") then
             break
         end
         local current = SnapshotExtraJunk(item.bag, item.slot, getInfo)
@@ -431,13 +478,16 @@ function ns.RefreshJunkButton()
     if not hasExtra and not extendedButton then
         return
     end
-    local shown = C_MerchantFrame.IsSellAllJunkEnabled()
-    local count = C_MerchantFrame.GetNumJunkItems()
-    if not (ns.Readable(shown) and type(shown) == "boolean" and ns.Readable(count) and type(count) == "number") then
-        return
+    local shown, enabled = true, true
+    if not hasExtra then
+        local nativeShown = C_MerchantFrame.IsSellAllJunkEnabled()
+        local count = C_MerchantFrame.GetNumJunkItems()
+        if not (ns.Readable(nativeShown) and type(nativeShown) == "boolean" and ns.Readable(count) and type(count) == "number") then
+            return
+        end
+        shown, enabled = nativeShown, count > 0
     end
-    local enabled = hasExtra or count > 0
-    button:SetShown(hasExtra or shown)
+    button:SetShown(shown)
     button:SetEnabled(enabled)
     button.Icon:SetDesaturated(not enabled)
     extendedButton = hasExtra
@@ -448,6 +498,7 @@ function ns.InstallJunkIntegration(onConfirmed)
         return
     end
     local button = MerchantSellAllJunkButton
+    junkUnavailable = "Native merchant button or confirmation API unavailable."
     if not (type(MerchantFrame_OnSellAllJunkButtonConfirmed) == "function"
         and EventRegistry and type(EventRegistry.RegisterCallback) == "function"
         and C_MerchantFrame and type(C_MerchantFrame.GetNumJunkItems) == "function"

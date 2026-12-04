@@ -192,12 +192,26 @@ function handlers.BAG_SLOT_FLAGS_UPDATED()
     ns.RefreshJunkButton()
 end
 
+function handlers.ITEM_LOCK_CHANGED()
+    if MerchantFrame and MerchantFrame:IsVisible() then
+        ns.RunSoon("junkButton", ns.RefreshJunkButton)
+    end
+end
+
+function handlers.ITEM_DATA_LOAD_RESULT(_, id, success)
+    if ns.Readable(id) and type(id) == "number" and ns.Readable(success) and success
+        and ns.db.marks[id] == "sell" then
+        handlers.ITEM_LOCK_CHANGED()
+    end
+end
+
 function handlers.PLAYER_EQUIPMENT_CHANGED()
     ns.ScheduleReagent()
+    handlers.ITEM_LOCK_CHANGED()
 end
 
 function handlers.MERCHANT_SHOW()
-    ns.TryJunkIntegration()
+    ns.InstallProtection()
     ns.RefreshMarks()
     ns.ReturnSafeCursorAtVendor()
     ns.RefreshJunkButton()

@@ -102,6 +102,7 @@ end
 function UpdateContainerFrameAnchors() end
 function MerchantFrame_Update() end
 local onJunkConfirmed, excluded, nativeJunk, nativeRequests, betterBackpack = nil, false, 0, 0, false
+local reagentExcluded, cachedQuality = false, nil
 EventRegistry = { RegisterCallback = function(_, event, callback, owner)
     assert(event == "MerchantFrame.SellAllJunkButtonConfirmed" and not onJunkConfirmed and owner == ns)
     onJunkConfirmed = callback
@@ -142,6 +143,7 @@ MerchantFrame = { IsVisible = function() return merchant end, selectedTab = 1 }
 MerchantSellAllJunkButton = {
     SetShown = function(self, shown) self.shown = shown end,
     SetEnabled = function(self, enabled) self.enabled = enabled end,
+    IsEnabled = function(self) return self.enabled end,
     Icon = { SetDesaturated = function(self, value) self.desaturated = value end },
 }
 C_MerchantFrame = { GetNumJunkItems = function() return nativeJunk end, IsSellAllJunkEnabled = function() return nativeJunk > 0 end }
@@ -157,12 +159,14 @@ C_Container = {
     GetContainerItemQuestInfo = function() return { isQuestItem = false } end,
     GetContainerItemPurchaseInfo = function() return purchase end,
     GetBackpackSellJunkDisabled = function() return excluded end,
+    GetBagSlotFlag = function(bag, flag) return bag == 5 and flag == 1 and reagentExcluded end,
     SortBags = function() bagSorts = bagSorts + 1 end,
     SortBank = function(kind) bankSorts[#bankSorts + 1] = kind end,
     UseContainerItem = function(bag, slot) uses[#uses + 1] = item(bag, slot).guid end,
 }
 ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag, slot } end }
 C_Item = {
+    GetItemQualityByID = function(id) if id == 123 then return cachedQuality end end,
     GetItemGUID = function(location) return item(unpack(location)).guid end,
     GetItemIDByGUID = function(guid) if guid == "safe-guid" then return 123 end end,
 }
@@ -194,7 +198,10 @@ for line in io.lines("BackpackEssentials.toc") do
 end
 emit("ADDON_LOADED", "OtherAddon", true)
 assert(BackpackEssentialsDB == saved)
+local nativePopupShow, nativeMerchantUpdate = StaticPopup_Show, MerchantFrame_Update
+StaticPopup_Show, MerchantFrame_Update = nil, nil
 emit("ADDON_LOADED", "BackpackEssentials")
+assert(not hooks.StaticPopup_Show and not hooks.MerchantFrame_Update and not onJunkConfirmed)
 emit("PLAYER_LOGIN")
 advance(0)
 local slash = assert(SlashCmdList.BACKPACKESSENTIALS)
@@ -242,7 +249,9 @@ banker = false; emit("BANKFRAME_CLOSED")
 mouse = backpack.slot
 BackpackEssentials_MarkSafe(); advance(0)
 assert(ns.db.marks[123] == "keep" and backpack.slot.badge.atlas == "AdventureMapIcon-Lock")
+StaticPopup_Show, MerchantFrame_Update = nativePopupShow, nativeMerchantUpdate
 merchant, cursor = true, 123; emit("MERCHANT_SHOW"); assert(not cursor)
+assert(hooks.StaticPopup_Show and hooks.MerchantFrame_Update and onJunkConfirmed)
 local shield = assert(backpack.slot.guard); assert(shield:IsShown())
 MerchantFrame.selectedTab = 2; hooks.MerchantFrame_Update(); assert(not shield:IsShown())
 MerchantFrame.selectedTab = 1; hooks.MerchantFrame_Update(); assert(shield:IsShown())
@@ -306,6 +315,31 @@ combat = false; emit("PLAYER_REGEN_ENABLED"); fireJunkConfirmed(); popup = nil; 
 betterBackpack = true
 showPopup("GENERIC_CONFIRMATION", bulk); fireJunkConfirmed(); popup = nil; assert(#uses == 2)
 betterBackpack = false
+
+-- Reagent bag is included; exclusion, item locks, and late quality data still apply.
+nativeJunk = 0
+slotItems[0], slotItems[5] = nil, safe
+safe.quality = nil
+emit("BAG_UPDATE_DELAYED"); assert(not MerchantSellAllJunkButton.enabled)
+assert(ns.JunkStatus():find("quality is unavailable", 1, true))
+cachedQuality = 1; safe.isLocked = true
+emit("ITEM_DATA_LOAD_RESULT", 123, true); advance(0.1)
+assert(not MerchantSellAllJunkButton.enabled and ns.JunkStatus():find("item is locked", 1, true))
+safe.isLocked = false
+emit("ITEM_LOCK_CHANGED", 5, 1); advance(0.1)
+assert(MerchantSellAllJunkButton.enabled and ns.JunkStatus():find("1 extra eligible", 1, true))
+reagentExcluded = true; emit("BAG_SLOT_FLAGS_UPDATED"); assert(not MerchantSellAllJunkButton.enabled)
+reagentExcluded = false; emit("BAG_SLOT_FLAGS_UPDATED"); assert(MerchantSellAllJunkButton.enabled)
+showPopup("GENERIC_CONFIRMATION", bulk)
+local confirmPopup, findPopup = popup, StaticPopup_FindVisible
+StaticPopup_FindVisible = function(which, data)
+    if which == "CONFIRM_MERCHANT_TRADE_TIMER_REMOVAL" then return confirmPopup end
+    return findPopup(which, data)
+end
+MerchantFrame_OnSellAllJunkButtonConfirmed(); popup = nil; assert(#uses == 2)
+StaticPopup_FindVisible = findPopup
+showPopup("GENERIC_CONFIRMATION", bulk); MerchantFrame_OnSellAllJunkButtonConfirmed(); popup = nil
+assert(#uses == 3 and uses[3] == "changed-after-preview")
 
 print = originalPrint
 print("Backpack Essentials Lua 5.1 regression tests passed")

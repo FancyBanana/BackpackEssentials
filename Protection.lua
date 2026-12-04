@@ -11,7 +11,7 @@ local deletePopups = {
 }
 local slotGuards = setmetatable({}, { __mode = "k" })
 local guardedSlots = setmetatable({}, { __mode = "kv" })
-local bulkPrompt, extraJunk, returningCursor, popupHookInstalled
+local bulkPrompt, extraJunk, returningCursor, popupHookInstalled, merchantHookInstalled
 
 local function IsSafe(id)
     return ns.Readable(id) and type(id) == "number" and ns.db.marks[id] == "keep"
@@ -208,25 +208,26 @@ local function OnNativeJunkConfirmed()
     ns.SellConfirmedExtraJunk(items)
 end
 
-function ns.TryJunkIntegration()
-    if popupHookInstalled then
-        ns.InstallJunkIntegration(OnNativeJunkConfirmed)
-    end
-end
-
 function ns.InstallProtection()
-    if hooksecurefunc and type(StaticPopup_Show) == "function" and type(StaticPopup_Hide) == "function"
+    if type(hooksecurefunc) ~= "function" then
+        return
+    end
+    if not popupHookInstalled and type(StaticPopup_Show) == "function" and type(StaticPopup_Hide) == "function"
         and type(StaticPopup_FindVisible) == "function" then
         hooksecurefunc("StaticPopup_Show", CheckPopup)
         popupHookInstalled = true
-        ns.TryJunkIntegration()
     end
-    if hooksecurefunc and type(MerchantFrame_Update) == "function" then
+    if not merchantHookInstalled and type(MerchantFrame_Update) == "function" then
         hooksecurefunc("MerchantFrame_Update", function()
+            ns.InstallProtection()
             ns.RefreshMarks()
             ns.ReturnSafeCursorAtVendor()
             ns.RefreshJunkButton()
         end)
+        merchantHookInstalled = true
+    end
+    if popupHookInstalled then
+        ns.InstallJunkIntegration(OnNativeJunkConfirmed)
     end
 end
 

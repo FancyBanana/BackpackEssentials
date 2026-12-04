@@ -40,6 +40,7 @@ local function Status()
     ns.Say("Action messages: " .. OnOff(db.actionMessages) .. ".")
     local bags, bank = ns.SortStatus()
     ns.Say("Bags: " .. bags .. " Bank: " .. bank)
+    ns.Say(ns.JunkStatus())
     ns.Say(("API availability: anchors=%s, sort bags=%s, sort bank=%s, item ID=%s, OpenBag=%s."):format(
         Availability(UpdateContainerFrameAnchors), Availability(ns.GetContainerFunction("SortBags")),
         Availability(ns.GetContainerFunction("SortBank")), Availability(ns.GetContainerFunction("GetContainerItemID")),
