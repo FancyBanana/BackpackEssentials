@@ -1,0 +1,12 @@
+package-as: BackpackEssentials-Forever
+
+enable-nolib-creation: no
+
+# Keep the installed folder name matched to BackpackEssentials.toc.
+move-folders:
+  BackpackEssentials-Forever/: BackpackEssentials
+
+ignore:
+  - AGENTS.md
+  - README.md
+  - tests
