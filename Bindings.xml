@@ -1,0 +1,8 @@
+<Bindings>
+    <Binding name="BACKPACKESSENTIALS_MARK_SAFE" category="Backpack Essentials">
+        BackpackEssentials_MarkSafe()
+    </Binding>
+    <Binding name="BACKPACKESSENTIALS_MARK_TRASH" category="Backpack Essentials">
+        BackpackEssentials_MarkTrash()
+    </Binding>
+</Bindings>

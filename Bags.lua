@@ -1,23 +1,23 @@
 local addonName, ns = ...
+assert(addonName and ns, "Backpack Essentials must load through its TOC")
 
 local hooked = setmetatable({}, { __mode = "k" })
-local anchors = setmetatable({}, { __mode = "k" })
+local anchors = {}
 local handle, drag
-local layoutHooked, bagsQueued, reagentQueued
-local openedReagent
+local layoutHooked, openedReagent
 
 function ns.BagFrames()
     local frames = {}
-    if ContainerFrameCombinedBags then frames[1] = ContainerFrameCombinedBags end
-    for i = 1, NUM_CONTAINER_FRAMES or 12 do
-        local frame = _G["ContainerFrame" .. i]
-        if frame then frames[#frames + 1] = frame end
+    if ContainerFrameCombinedBags then
+        frames[1] = ContainerFrameCombinedBags
+    end
+    for index = 1, NUM_CONTAINER_FRAMES or 12 do
+        local frame = _G["ContainerFrame" .. index]
+        if frame then
+            frames[#frames + 1] = frame
+        end
     end
     return frames
-end
-
-function ns.ReagentID()
-    return Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
 end
 
 local function CombinedShown()
@@ -25,32 +25,49 @@ local function CombinedShown()
 end
 
 function ns.BackpackFrame()
-    if CombinedShown() then return ContainerFrameCombinedBags end
+    if CombinedShown() then
+        return ContainerFrameCombinedBags
+    end
     for _, frame in ipairs(ns.BagFrames()) do
         if frame:IsShown() and frame.GetBagID then
             local id = frame:GetBagID()
-            if ns.Readable(id) and id == 0 then return frame end
+            if ns.Readable(id) and id == 0 then
+                return frame
+            end
         end
     end
 end
 
--- Use Blizzard's real reagent bag; never copy its buttons or hide its frame.
--- Blizzard's own bag layout puts the separate bag alongside the combined grid.
+-- Let Blizzard lay out its own reagent bag alongside the combined backpack.
+local function ReagentBagID()
+    return Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
+end
+
 local function SyncReagent()
-    local id = ns.ReagentID()
-    if not id or not (OpenBag and CloseBag and IsBagOpen) then return end
+    local id = ReagentBagID()
     local manager = ContainerFrameSettingsManager
-    if not (manager and manager.IsUsingCombinedBags) or manager:IsUsingCombinedBags(id) then
+    if not id or type(OpenBag) ~= "function" or type(CloseBag) ~= "function"
+        or type(IsBagOpen) ~= "function" or not manager or type(manager.IsUsingCombinedBags) ~= "function" then
+        return
+    end
+
+    if manager:IsUsingCombinedBags(id) then
         openedReagent = nil
         return
     end
+
+    local isOpen = IsBagOpen(id)
     if not CombinedShown() or not ns.db.reagent then
-        if openedReagent and IsBagOpen(id) then CloseBag(id) end
+        if openedReagent and isOpen then
+            CloseBag(id)
+        end
         openedReagent = nil
         return
     end
-    if not IsBagOpen(id) and C_Container and C_Container.GetContainerNumSlots then
-        local size = C_Container.GetContainerNumSlots(id)
+
+    local getSlots = ns.GetContainerFunction("GetContainerNumSlots")
+    if not isOpen and getSlots then
+        local size = getSlots(id)
         if ns.Readable(size) and type(size) == "number" and size > 0 then
             OpenBag(id)
             openedReagent = IsBagOpen(id) or nil
@@ -59,10 +76,7 @@ local function SyncReagent()
 end
 
 function ns.ScheduleReagent()
-    if reagentQueued or not (C_Timer and C_Timer.After) then return end
-    reagentQueued = true
-    C_Timer.After(0, function()
-        reagentQueued = false
+    ns.RunSoon("reagent", function()
         ns.OutOfCombat("reagent", SyncReagent)
     end)
 end
@@ -73,54 +87,86 @@ local function SameAnchor(record, point, relative, relativePoint, x, y)
         and math.abs(record.y - y) < 0.01
 end
 
--- Translate native anchor roots only. Other bags follow via their native anchors.
--- Remember both original/applied coordinates so repeated refreshes do not drift.
+local function MoveRoot(frame, bagSet, dx, dy)
+    if not frame:IsShown() or frame:GetNumPoints() ~= 1 then
+        return
+    end
+
+    local point, relative, relativePoint, x, y = frame:GetPoint(1)
+    if not point or bagSet[relative] or not (ns.Readable(x) and ns.Readable(y))
+        or type(x) ~= "number" or type(y) ~= "number" then
+        return
+    end
+
+    local previous = anchors[frame]
+    local baseX, baseY = x, y
+    if SameAnchor(previous, point, relative, relativePoint, x, y) then
+        baseX, baseY = previous.baseX, previous.baseY
+    end
+
+    local scale = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    local targetX, targetY = baseX + dx * scale, baseY + dy * scale
+    if math.abs(targetX - x) >= 0.01 or math.abs(targetY - y) >= 0.01 then
+        frame:SetPoint(point, relative, relativePoint, targetX, targetY)
+    end
+    anchors[frame] = {
+        point = point,
+        relative = relative,
+        relativePoint = relativePoint,
+        baseX = baseX,
+        baseY = baseY,
+        x = targetX,
+        y = targetY,
+    }
+end
+
+-- Move native roots once; other frames follow their original anchor chains.
 local function ApplyOffset()
-    local frames, bagSet = ns.BagFrames(), {}
-    for _, frame in ipairs(frames) do bagSet[frame] = true end
+    local frames = ns.BagFrames()
+    local bagSet = {}
+    for _, frame in ipairs(frames) do
+        bagSet[frame] = true
+    end
+
     local dx = drag and drag.x or ns.db.offsetX
     local dy = drag and drag.y or ns.db.offsetY
     for _, frame in ipairs(frames) do
-        if frame:IsShown() and frame:GetNumPoints() == 1 then
-            local point, relative, relativePoint, x, y = frame:GetPoint(1)
-            if point and not bagSet[relative] and ns.Readable(x) and ns.Readable(y)
-                and type(x) == "number" and type(y) == "number" then
-                local last = anchors[frame]
-                local baseX, baseY = x, y
-                if SameAnchor(last, point, relative, relativePoint, x, y) then
-                    baseX, baseY = last.baseX, last.baseY
-                end
-                local scale = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
-                local targetX, targetY = baseX + dx * scale, baseY + dy * scale
-                if math.abs(targetX - x) >= 0.01 or math.abs(targetY - y) >= 0.01 then
-                    frame:SetPoint(point, relative, relativePoint, targetX, targetY)
-                end
-                anchors[frame] = { point = point, relative = relative, relativePoint = relativePoint,
-                    baseX = baseX, baseY = baseY, x = targetX, y = targetY }
-            end
-        end
+        MoveRoot(frame, bagSet, dx, dy)
     end
 end
 
-local function PlaceHandle()
-    if not handle then return end
+local function ApplyLayout()
+    if layoutHooked then
+        ApplyOffset()
+    end
+    if not handle then
+        return
+    end
+
     local frame = ns.BackpackFrame()
     if ns.db.locked or not frame or not layoutHooked then
         handle:Hide()
         return
     end
+
     handle:ClearAllPoints()
     handle:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, 3)
     handle:Show()
 end
 
-local function ApplyLayout()
-    if layoutHooked then ApplyOffset() end
-    PlaceHandle()
-end
-
 function ns.RefreshBagLayout()
     ns.OutOfCombat("layout", ApplyLayout)
+end
+
+function ns.EndBagDrag()
+    if not drag then
+        return
+    end
+
+    ns.db.offsetX, ns.db.offsetY = drag.x, drag.y
+    drag = nil
+    handle:SetScript("OnUpdate", nil)
+    ns.RefreshBagLayout()
 end
 
 local function DragUpdate()
@@ -128,6 +174,7 @@ local function DragUpdate()
         ns.EndBagDrag()
         return
     end
+
     local x, y = GetCursorPosition()
     local scale = UIParent:GetEffectiveScale()
     drag.x = ns.db.offsetX + (x - drag.cursorX) / scale
@@ -135,25 +182,23 @@ local function DragUpdate()
     ApplyOffset()
 end
 
-function ns.EndBagDrag()
-    if not drag then return end
-    ns.db.offsetX, ns.db.offsetY = drag.x, drag.y
-    drag = nil
-    handle:SetScript("OnUpdate", nil)
-    ns.RefreshBagLayout()
-end
-
 local function StartDrag()
-    if ns.InCombat() or ns.db.locked or not ns.BackpackFrame() then return end
+    if ns.InCombat() or ns.db.locked or not ns.BackpackFrame() then
+        return
+    end
+
     local x, y = GetCursorPosition()
     drag = { cursorX = x, cursorY = y, x = ns.db.offsetX, y = ns.db.offsetY }
-    -- No cursor-motion event: update only during an active drag.
+    -- Cursor motion has no event; update only during an active drag.
     handle:SetScript("OnUpdate", DragUpdate)
 end
 
 local function CreateHandle()
-    if handle then return end
-    handle = CreateFrame("Button", nil, UIParent, "UIPanelButtonTemplate")
+    if handle then
+        return
+    end
+
+    handle = CreateFrame("Button", addonName .. "MoveBagsButton", UIParent, "UIPanelButtonTemplate")
     handle:SetSize(74, 20)
     handle:SetText("Move bags")
     handle:SetFrameStrata("DIALOG")
@@ -165,48 +210,62 @@ local function CreateHandle()
 end
 
 local function ObserveBags()
-    bagsQueued = false
-    if not ns.BackpackFrame() then ns.EndBagDrag() end
-    ns.BackpackChanged(ns.BackpackFrame() ~= nil)
+    local isOpen = ns.BackpackFrame() ~= nil
+    if not isOpen then
+        ns.EndBagDrag()
+    end
+    ns.BackpackChanged(isOpen)
     ns.RefreshBagLayout()
     ns.ScheduleMarks()
 end
 
 function ns.BagsChanged()
-    if bagsQueued then return end
-    if C_Timer and C_Timer.After then
-        bagsQueued = true
-        C_Timer.After(0, ObserveBags)
-    else
-        ObserveBags()
+    ns.RunSoon("bags", ObserveBags)
+end
+
+local function NativeLayoutChanged()
+    anchors = {}
+    ns.RefreshBagLayout()
+end
+
+local function BagVisibilityChanged(frame)
+    ns.BagsChanged()
+    if frame == ContainerFrameCombinedBags then
+        ns.ScheduleReagent()
+    elseif openedReagent and not frame:IsShown() and frame.GetBagID then
+        local id = frame:GetBagID()
+        if ns.Readable(id) and id == ReagentBagID() then
+            openedReagent = nil
+        end
     end
 end
 
+local function HookBagFrame(frame)
+    if hooked[frame] or not frame.HookScript then
+        return
+    end
+
+    frame:HookScript("OnShow", BagVisibilityChanged)
+    frame:HookScript("OnHide", BagVisibilityChanged)
+    if hooksecurefunc and type(frame.UpdateItems) == "function" then
+        hooksecurefunc(frame, "UpdateItems", ns.ScheduleMarks)
+    end
+    hooked[frame] = true
+end
+
+local function InitializeBags()
+    CreateHandle()
+    if not layoutHooked and type(UpdateContainerFrameAnchors) == "function" and hooksecurefunc then
+        hooksecurefunc("UpdateContainerFrameAnchors", NativeLayoutChanged)
+        layoutHooked = true
+    end
+    for _, frame in ipairs(ns.BagFrames()) do
+        HookBagFrame(frame)
+    end
+    ns.ScheduleReagent()
+    ns.BagsChanged()
+end
+
 function ns.InitBags()
-    ns.OutOfCombat("setup", function()
-        CreateHandle()
-        if not layoutHooked and type(UpdateContainerFrameAnchors) == "function" and hooksecurefunc then
-            hooksecurefunc("UpdateContainerFrameAnchors", function()
-                anchors = setmetatable({}, { __mode = "k" })
-                ns.RefreshBagLayout()
-            end)
-            layoutHooked = true
-        end
-        for _, frame in ipairs(ns.BagFrames()) do
-            if not hooked[frame] and frame.HookScript then
-                hooked[frame] = true
-                local function VisibilityChanged(self)
-                    ns.BagsChanged()
-                    if self == ContainerFrameCombinedBags then ns.ScheduleReagent() end
-                end
-                frame:HookScript("OnShow", VisibilityChanged)
-                frame:HookScript("OnHide", VisibilityChanged)
-                if hooksecurefunc and type(frame.UpdateItems) == "function" then
-                    hooksecurefunc(frame, "UpdateItems", ns.ScheduleMarks)
-                end
-            end
-        end
-        ns.ScheduleReagent()
-        ns.BagsChanged()
-    end)
+    ns.OutOfCombat("setup", InitializeBags)
 end
