@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: Backpack Essentials
+## Notes: Move Blizzard bags, open the native reagent bag beside the backpack, mark items, and sort on open.
+## Author: Backpack Essentials Contributors
+## Version: 1.0.0
+## SavedVariables: BackpackEssentialsDB
+## Category: Bags & Inventory
+## IconTexture: Interface\Icons\INV_Misc_Bag_10
+## AddonCompartmentFunc: BackpackEssentials_OpenCompartment
+
+Core.lua
+Bags.lua
+Sort.lua
+Marks.lua
+Commands.lua
