@@ -2,13 +2,18 @@
 
 Backpack Essentials is a **World of Warcraft: Forever** addon for moving and sorting Blizzard bags, marking items, and selling marked Trash. It keeps Blizzard’s bag windows and item buttons rather than replacing them.
 
+## What’s new in 1.3.3-beta.1
+
+- Removed the single-stack `/be vendor` preview and confirmation commands. Sell individual stacks through Blizzard’s merchant UI, or use **Sell All Junk** for eligible Trash-marked stacks.
+- **Show addon messages in chat** now mutes all Backpack Essentials chat, including help, errors, and Safe warnings. It does not disable Safe protection or hide Blizzard confirmations. Run `/be messages on` to restore addon chat.
+
 ## Install
 
 1. Place the `BackpackEssentials` folder in `World of Warcraft\_forever_\Interface\AddOns\`. `BackpackEssentials.toc` should be directly inside that folder, not in another nested folder.
 2. Restart WoW if the new addon does not appear in the AddOns list. Enable **Backpack Essentials**.
 3. Run `/be settings` to open its Blizzard Settings page and assign **Mark Safe** and **Mark Trash** keys. Neither has a default key.
 
-This addon targets Forever interface `16001`, not Classic Era. Blizzard UI source was checked against Forever build `1.60.1.71139`. The [in-game checklist](tests/README.md) covers behavior that needs live verification after client updates.
+No other addons are required. Backpack Essentials targets Forever interface `16001`, not Classic Era. Blizzard UI source was checked against Forever build `1.60.1.71139`. The [in-game checklist](tests/README.md) covers behavior that needs live verification after client updates.
 
 ## Bags and bank
 
