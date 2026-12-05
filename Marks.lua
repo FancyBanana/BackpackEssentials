@@ -3,8 +3,6 @@ assert(addonName and ns, "Backpack Essentials must load through its TOC")
 
 local badges = setmetatable({}, { __mode = "k" })
 local markAtlases = { keep = "AdventureMapIcon-Lock", sell = "coin-gold" }
-local salePreview
-local previewDuration = 15
 
 local function VisitVisibleSlots(visit)
     for _, frame in ipairs(ns.BagFrames()) do
@@ -113,10 +111,6 @@ local function HoveredButton()
     end
 end
 
-function ns.CancelSale()
-    salePreview = nil
-end
-
 function ns.MarkItem(mark, arg)
     local id
     if arg == "" then
@@ -137,11 +131,10 @@ function ns.MarkItem(mark, arg)
         mark = nil
     end
     ns.db.marks[id] = mark
-    ns.CancelSale()
     ns.RecheckBulkSale()
     ns.ScheduleMarks()
     ns.RefreshJunkButton()
-    ns.SayAction("Item " .. id .. ": " .. (mark or "unmarked") .. ".")
+    ns.Say("Item " .. id .. ": " .. (mark or "unmarked") .. ".")
 end
 
 local function MerchantReady()
@@ -252,85 +245,6 @@ local function SnapshotSale(bag, slot)
         return nil, "The stack's identity is unavailable."
     end
     return { bag = bag, slot = slot, guid = guid, count = count, link = link }
-end
-
-local function SnapshotButton(button)
-    local bag, slot = SlotCoordinates(button)
-    if bag then
-        return SnapshotSale(bag, slot)
-    end
-end
-
-function ns.PreviewSale()
-    ns.CancelSale()
-    local ready, reason = MerchantReady()
-    if not ready then
-        ns.Say(reason)
-        return
-    end
-    if not ns.GetContainerFunction("UseContainerItem") or type(GetTime) ~= "function" then
-        ns.Say("Vendor preview unavailable on this client.")
-        return
-    end
-
-    local button = HoveredButton()
-    local blockedReason
-    if button and ns.db.marks[SlotItemID(button)] == "sell" then
-        salePreview, blockedReason = SnapshotButton(button)
-    else
-        VisitVisibleSlots(function(candidate)
-            if not salePreview and ns.db.marks[SlotItemID(candidate)] == "sell" then
-                local snapshot, why = SnapshotButton(candidate)
-                salePreview = snapshot
-                blockedReason = blockedReason or why
-            end
-        end)
-    end
-
-    if not salePreview then
-        ns.Say(blockedReason or "No Trash-marked stack found. Open your bags and mark an item first.")
-        return
-    end
-
-    salePreview.expires = GetTime() + previewDuration
-    ns.Say(("Sell %d x %s? Type /be vendor confirm within %d seconds."):format(
-        salePreview.count, salePreview.link, previewDuration))
-end
-
--- Only explicit, single-stack sales. Never invoke this from a timer or event.
-function ns.ConfirmSale()
-    local preview = salePreview
-    ns.CancelSale()
-    if not preview or GetTime() > preview.expires then
-        ns.Say("No active preview. Use /be vendor first.")
-        return
-    end
-
-    local ready, reason = MerchantReady()
-    if not ready then
-        ns.Say("Sale canceled: " .. reason)
-        return
-    end
-    local useItem = ns.GetContainerFunction("UseContainerItem")
-    if not useItem then
-        ns.Say("Sale canceled: item sale API unavailable.")
-        return
-    end
-    local current, blockedReason = SnapshotSale(preview.bag, preview.slot)
-    if not current then
-        ns.Say("Sale canceled: " .. (blockedReason or "stack unavailable."))
-        return
-    end
-    if current.guid ~= preview.guid or current.count ~= preview.count or current.link ~= preview.link then
-        ns.Say("Sale canceled: stack changed.")
-        return
-    end
-
-    if pcall(useItem, current.bag, current.slot) then
-        ns.SayAction("Vendor sale requested. Check that the stack left your bags or appeared in Buyback.")
-    else
-        ns.Say("Vendor sale raised a Lua error. Use Blizzard's merchant controls.")
-    end
 end
 
 local junkIntegration, extendedButton
@@ -459,7 +373,7 @@ function ns.SellConfirmedExtraJunk(items)
     if requested < #items then
         ns.Say(("Trash sale requested for %d of %d stacks. Changed or ineligible stacks were skipped."):format(requested, #items))
     else
-        ns.SayAction(("Vendor sale requested for %d Trash-marked stacks."):format(requested))
+        ns.Say(("Vendor sale requested for %d Trash-marked stacks."):format(requested))
     end
 end
 

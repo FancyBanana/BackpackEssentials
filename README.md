@@ -24,11 +24,9 @@ Hover a bag item and press its **Safe** or **Trash** key. Press the same key aga
 
 ### Sell All Junk
 
-At a vendor, select the **Merchant** tab and click Blizzard’s **Sell All Junk** button. If there are eligible non-gray Trash-marked stacks, the addon enables the button and adds their count to the confirmation. Blizzard handles its own gray junk; after you confirm, Backpack Essentials requests sales for the extra stacks. It respects bag junk-sale exclusions and skips stacks that changed after the prompt opened. It does not change Blizzard’s junk list or check auction prices.
+At a vendor, select the **Merchant** tab and click Blizzard’s **Sell All Junk** button. If there are eligible non-gray Trash-marked stacks, the addon enables the button and adds their count to the confirmation. Blizzard handles its own gray junk; after you confirm, Backpack Essentials requests sales for the extra stacks. It respects bag junk-sale exclusions and skips stacks that changed after the prompt opened. It does not change Blizzard’s junk list or check auction prices. If the addon can’t display the extra stack count in the confirmation, it uses addon chat instead. When chat is muted and the count can’t be shown, only Blizzard’s normal junk sale runs.
 
 Disable **BetterBackpack** to use this integration: it has its own marks and sale handler for the same button. If the button stays inactive, run `/be status` while the Merchant tab is open and check the `Sell All Junk:` line.
-
-To sell just one Trash stack, hover it and run `/be vendor` to preview. Run `/be vendor confirm` within 15 seconds, or `/be vendor cancel` to discard the preview. Check Buyback or your bags to verify the sale.
 
 ## Commands
 
@@ -42,8 +40,7 @@ To sell just one Trash stack, hover it and run `/be vendor` to preview. Run `/be
 | `/be autosort bags\|bank\|combat on\|off` | Toggle automatic bag sorting, bank sorting, or combat attempts. |
 | `/be sort bags\|bank` | Request a manual Blizzard sort. |
 | `/be keep` · `/be sell` · `/be clear` | Toggle Safe or Trash, or clear a mark. Append an item ID or link to target it instead of the hovered item. |
-| `/be vendor [confirm\|cancel]` | Preview, confirm, or cancel a one-stack merchant sale. |
-| `/be messages on\|off` | Toggle routine chat feedback. Help, errors, and sale previews stay visible. |
+| `/be messages on\|off` | Toggle all Backpack Essentials chat messages, including help, errors, and warnings. Blizzard messages and confirmation dialogs are unaffected. |
 | `/be help` · `/be status` | List commands or show client, sorting, and junk-sale diagnostics. |
 
 ## Development and testing

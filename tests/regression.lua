@@ -121,6 +121,7 @@ function StaticPopup_Hide(which, data)
 end
 local function showPopup(which, data)
     popup = { which = which, data = data }
+    function popup:SetFormattedText(format, ...) self.text = format:format(...) end
     hooks.StaticPopup_Show(which, nil, nil, data)
 end
 function GetCursorInfo() if cursor then return "item", cursor end end
@@ -260,7 +261,7 @@ chatSetting:SetValue(false)
 assert(ns.db.actionMessages == false)
 local lines = #output; mouse = shield
 BackpackEssentials_MarkSafe(); assert(not ns.db.marks[123] and not shield:IsShown() and #output == lines)
-local bulk = { callback = MerchantFrame_OnSellAllJunkButtonConfirmed }
+local bulk = { callback = MerchantFrame_OnSellAllJunkButtonConfirmed, text = "Sell junk?" }
 showPopup("GENERIC_CONFIRMATION", bulk); assert(popup)
 BackpackEssentials_MarkSafe(); assert(ns.db.marks[123] == "keep" and not popup and shield:IsShown())
 showPopup("DELETE_GOOD_ITEM_GAMEPAD", { itemGUID = "safe-guid" }); assert(not popup)
@@ -275,55 +276,50 @@ cursor = 123; showPopup("DELETE_ITEM", {}); assert(not popup and not cursor)
 combat = true; cursor = 123; showPopup("DELETE_ITEM", {}); assert(popup and cursor == 123)
 combat, cursor, popup = false, nil, nil
 
--- Explicit sale only; changed GUID and repair mode must cancel confirmation.
+-- Help, status, errors, and Safe warnings are muted; old vendor commands cannot sell.
+slash("help"); slash("status"); slash("sort invalid"); slash("vendor"); slash("vendor confirm")
+assert(#uses == 0 and #output == lines)
+slash("messages on"); assert(ns.db.actionMessages == true and #output == lines + 1)
+slash("help"); assert(#output > lines + 1 and not table.concat(output, "\n"):find("/be vendor", 1, true))
+lines = #output
+slash("messages off"); assert(ns.db.actionMessages == false and #output == lines)
 mouse = backpack.slot; BackpackEssentials_MarkTrash()
 merchant = true; emit("MERCHANT_SHOW"); assert(not shield:IsShown())
-slash("vendor"); assert(#uses == 0 and output[#output]:find("vendor confirm", 1, true))
-safe.guid = "replacement"; slash("vendor confirm"); assert(#uses == 0)
-slash("vendor"); repairing = true; slash("vendor confirm"); assert(#uses == 0)
-repairing = false
+repairing = true; assert(#ns.CollectExtraJunk() == 0); repairing = false
 purchase = { refundSeconds = 120, itemCount = 0, money = 100, currencyCount = 0 }
-slash("vendor"); assert(output[#output]:find("vendor refund", 1, true))
-slash("vendor confirm"); assert(#uses == 0)
-purchase = { refundSeconds = 0, itemCount = 0, money = 0, currencyCount = 0 }
-mouse = reagent.slot
-slash("vendor"); assert(output[#output]:find("vendor confirm", 1, true))
-lines = #output
-slash("vendor confirm"); assert(#uses == 1 and uses[1] == "replacement" and #output == lines)
-slash("vendor confirm"); assert(#uses == 1 and output[#output]:find("No active preview", 1, true))
-chatSetting:SetValue(true)
-assert(ns.db.actionMessages == true)
-lines = #output
-ns.SayAction("Action feedback test")
-assert(#output == lines + 1 and output[#output]:find("Action feedback test", 1, true))
-slash("messages off"); assert(ns.db.actionMessages == false)
+assert(#ns.CollectExtraJunk() == 0)
 
 -- Native bulk confirmation stays visible while Blizzard requests gray sales and emits its event.
 purchase = nil
 safe.quality = 1
 emit("BAG_UPDATE_DELAYED")
 assert(MerchantSellAllJunkButton.shown and MerchantSellAllJunkButton.enabled)
+bulk.text = nil -- If no notice can be shown, muted chat must not hide an extra sale.
+showPopup("GENERIC_CONFIRMATION", bulk); fireJunkConfirmed(); popup = nil
+assert(#uses == 0 and #output == lines)
+bulk.text = "Sell junk?"
 showPopup("GENERIC_CONFIRMATION", bulk)
-assert(popup and output[#output]:find("Trash-marked stacks to sell: 1", 1, true) and #uses == 1)
+assert(popup.text:find("Trash-marked stacks to sell: 1", 1, true) and #uses == 0)
 MerchantFrame_OnSellAllJunkButtonConfirmed(); popup = nil
-assert(nativeRequests == 1 and #uses == 2 and uses[2] == "replacement")
-fireJunkConfirmed(); assert(#uses == 2)
+assert(nativeRequests == 1 and #uses == 1 and uses[1] == "safe-guid" and #output == lines)
+local sold = #uses
+fireJunkConfirmed(); assert(#uses == sold)
 showPopup("GENERIC_CONFIRMATION", bulk); popup = nil
-fireJunkConfirmed(); assert(#uses == 2)
-showPopup("GENERIC_CONFIRMATION", bulk); safe.guid = "changed-after-preview"
-fireJunkConfirmed(); popup = nil; assert(#uses == 2)
+fireJunkConfirmed(); assert(#uses == sold)
+showPopup("GENERIC_CONFIRMATION", bulk); safe.guid = "changed-after-prompt"
+fireJunkConfirmed(); popup = nil; assert(#uses == sold)
 showPopup("GENERIC_CONFIRMATION", bulk); excluded = true
 emit("BAG_SLOT_FLAGS_UPDATED"); assert(not MerchantSellAllJunkButton.enabled)
-fireJunkConfirmed(); popup = nil; assert(#uses == 2)
+fireJunkConfirmed(); popup = nil; assert(#uses == sold)
 excluded = false; nativeJunk = 1; safe.quality = 0
 MerchantSellAllJunkButton:SetEnabled(true) -- native update before addon post-hook
 hooks.MerchantFrame_Update(); assert(MerchantSellAllJunkButton.enabled)
-showPopup("GENERIC_CONFIRMATION", bulk); fireJunkConfirmed(); popup = nil; assert(#uses == 2)
+showPopup("GENERIC_CONFIRMATION", bulk); fireJunkConfirmed(); popup = nil; assert(#uses == sold)
 safe.quality = 1
 showPopup("GENERIC_CONFIRMATION", bulk); combat = true; emit("PLAYER_REGEN_DISABLED")
-combat = false; emit("PLAYER_REGEN_ENABLED"); fireJunkConfirmed(); popup = nil; assert(#uses == 2)
+combat = false; emit("PLAYER_REGEN_ENABLED"); fireJunkConfirmed(); popup = nil; assert(#uses == sold)
 betterBackpack = true
-showPopup("GENERIC_CONFIRMATION", bulk); fireJunkConfirmed(); popup = nil; assert(#uses == 2)
+showPopup("GENERIC_CONFIRMATION", bulk); fireJunkConfirmed(); popup = nil; assert(#uses == sold)
 betterBackpack = false
 
 -- Reagent bag is included; exclusion, item locks, and late quality data still apply.
@@ -346,10 +342,10 @@ StaticPopup_FindVisible = function(which, data)
     if which == "CONFIRM_MERCHANT_TRADE_TIMER_REMOVAL" then return confirmPopup end
     return findPopup(which, data)
 end
-MerchantFrame_OnSellAllJunkButtonConfirmed(); popup = nil; assert(#uses == 2)
+MerchantFrame_OnSellAllJunkButtonConfirmed(); popup = nil; assert(#uses == sold)
 StaticPopup_FindVisible = findPopup
 showPopup("GENERIC_CONFIRMATION", bulk); MerchantFrame_OnSellAllJunkButtonConfirmed(); popup = nil
-assert(#uses == 3 and uses[3] == "changed-after-preview")
+assert(#uses == sold + 1 and uses[sold + 1] == "changed-after-prompt")
 
 print = originalPrint
 print("Backpack Essentials Lua 5.1 regression tests passed")

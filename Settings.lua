@@ -46,8 +46,8 @@ end
 local options = {
     {
         key = "actionMessages",
-        label = "Show action messages in chat",
-        tooltip = "Show feedback for marking items and other addon actions. Help, errors, and sale previews are always shown.",
+        label = "Show addon messages in chat",
+        tooltip = "Show all Backpack Essentials chat messages, including help, errors, and warnings. Does not affect Blizzard messages or confirmation dialogs.",
     },
     {
         key = "locked",

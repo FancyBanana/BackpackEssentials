@@ -26,14 +26,8 @@ function ns.Readable(value)
 end
 
 function ns.Say(message)
-    if ns.Readable(message) and type(message) == "string" then
+    if ns.db and ns.db.actionMessages and ns.Readable(message) and type(message) == "string" then
         print("|cff72d8ffBackpack Essentials:|r " .. message)
-    end
-end
-
-function ns.SayAction(message)
-    if ns.db.actionMessages then
-        ns.Say(message)
     end
 end
 
@@ -147,7 +141,6 @@ end
 
 function handlers.PLAYER_REGEN_DISABLED()
     ns.EndBagDrag()
-    ns.CancelSale()
     ns.CancelExtraJunk()
 end
 
@@ -225,7 +218,6 @@ function handlers.CURSOR_CHANGED()
 end
 
 function handlers.MERCHANT_CLOSED()
-    ns.CancelSale()
     ns.CancelBulkSale()
     ns.RefreshMarks()
 end

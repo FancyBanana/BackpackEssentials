@@ -145,15 +145,16 @@ local function CheckPopup(which, _, _, data)
             if ns.RecheckBulkSale() then
                 local items = ns.CollectExtraJunk()
                 if #items > 0 then
-                    extraJunk = items
                     local message = ("Backpack Essentials: additional Trash-marked stacks to sell: %d."):format(#items)
                     local dialog = MatchingPopup(which, data)
                     if dialog and type(dialog.SetFormattedText) == "function" and ns.Readable(data.text)
                         and type(data.text) == "string" and ns.Readable(data.text_arg1) and ns.Readable(data.text_arg2)
                         and data.text_arg1 == nil and data.text_arg2 == nil then
                         dialog:SetFormattedText("%s\n\n%s", data.text, message)
-                    else
+                        extraJunk = items
+                    elseif ns.db.actionMessages then
                         ns.Say(message)
+                        extraJunk = items
                     end
                 end
             end

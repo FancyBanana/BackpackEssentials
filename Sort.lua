@@ -6,14 +6,10 @@ local areas = {
     bank = { key = "sortBank", api = "SortBank", label = "bank", delay = 0.4 },
 }
 
-local function Report(state, message, manual, routine)
+local function Report(state, message, manual)
     state.status = message
     if manual then
-        if routine then
-            ns.SayAction(message)
-        else
-            ns.Say(message)
-        end
+        ns.Say(message)
     end
 end
 
@@ -93,7 +89,7 @@ local function Attempt(state, manual, queuedBankType)
         state.pending = true
         state.manual = state.manual or manual
         state.pendingBankType = bankType
-        Report(state, "Sort queued until combat ends (window must stay open).", manual, true)
+        Report(state, "Sort queued until combat ends (window must stay open).", manual)
         return
     end
     state.pending, state.manual, state.pendingBankType = nil, nil, nil
@@ -128,7 +124,7 @@ local function Attempt(state, manual, queuedBankType)
         ok = pcall(sort)
     end
     if ok then
-        Report(state, state.api .. " requested; item movement not confirmed.", manual, true)
+        Report(state, state.api .. " requested; item movement not confirmed.", manual)
     else
         Report(state, state.api .. " raised a Lua error.", manual)
     end
